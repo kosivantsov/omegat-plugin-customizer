@@ -1,0 +1,21 @@
+version = findProperty('distVersion') ?: findProperty('bootstrapVersion') ?: '0.2.0'
+
+dependencies {
+    implementation 'com.formdev:flatlaf:3.5.4'
+}
+
+jar {
+    archiveFileName = 'manifest-builder.jar'
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+    from {
+        configurations.runtimeClasspath.collect { it.isDirectory() ? it : zipTree(it) }
+    }
+    exclude 'META-INF/*.SF', 'META-INF/*.DSA', 'META-INF/*.RSA'
+    manifest {
+        attributes(
+            'Main-Class': 'be.capstan.customizer.builder.ManifestBuilderApp',
+            'Implementation-Title': 'cApStAn Customizer Manifest Builder',
+            'Implementation-Version': project.version
+        )
+    }
+}

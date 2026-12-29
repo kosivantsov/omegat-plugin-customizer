@@ -1,0 +1,45 @@
+plugins {
+    id 'base'
+}
+
+allprojects {
+    group = 'be.capstan.customizer'
+    repositories {
+        mavenCentral()
+    }
+}
+
+subprojects {
+    apply plugin: 'java'
+
+    java {
+        toolchain {
+            languageVersion = JavaLanguageVersion.of(11)
+        }
+    }
+
+    tasks.withType(JavaCompile).configureEach {
+        options.encoding = 'UTF-8'
+        options.release = 11
+    }
+}
+
+def distVer = (findProperty('distVersion') ?: findProperty('bootstrapVersion') ?: '0.2.0').toString()
+
+tasks.register('dist', Copy) {
+    dependsOn ':bootstrap:jar', ':core:jar', ':manifest-builder:jar'
+    into layout.buildDirectory.dir('dist')
+
+    from(project(':bootstrap').tasks.named('jar')) {
+        into "${distVer}/plugins"
+    }
+    from(project(':core').tasks.named('jar')) {
+        into "${distVer}/capstan_customizer"
+    }
+    from(rootProject.file('README.md')) {
+        into distVer
+    }
+    from(project(':manifest-builder').tasks.named('jar')) {
+        rename { "manifest-builder-${distVer}.jar" }
+    }
+}

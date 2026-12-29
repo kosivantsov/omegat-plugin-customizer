@@ -1,0 +1,20 @@
+version = findProperty('coreVersion') ?: '0.2.0'
+def coreTitleProp = findProperty('coreTitle') ?: 'cApStAn Customizer Core'
+
+dependencies {
+    compileOnly project(':bootstrap')
+    def omegatDirProp = findProperty('omegatDir')
+    if (omegatDirProp && file(omegatDirProp).exists()) {
+        compileOnly fileTree(dir: omegatDirProp, include: ['OmegaT.jar', 'lib/*.jar'])
+    }
+}
+
+jar {
+    archiveFileName = 'customizer-core.jar'
+    manifest {
+        attributes(
+            'Implementation-Title': coreTitleProp,
+            'Implementation-Version': project.version
+        )
+    }
+}

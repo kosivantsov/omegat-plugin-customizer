@@ -1,0 +1,5 @@
+Manifest-Version: 1.0
+Main-Class: be.capstan.customizer.builder.ManifestBuilderApp
+Implementation-Title: cApStAn Customizer Manifest Builder
+Implementation-Version: 0.2.0
+

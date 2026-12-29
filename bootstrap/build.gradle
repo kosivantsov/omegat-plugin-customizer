@@ -1,0 +1,34 @@
+version = findProperty('bootstrapVersion') ?: '0.2.0'
+def defaultRepoUrlProp = findProperty('defaultRepoUrl') ?: 'https://cat.capstan.be/OmegaT/v572/'
+def pluginNameProp = findProperty('pluginName') ?: 'cApStAn Customizer'
+def pluginAuthorProp = findProperty('pluginAuthor') ?: 'cApStAn.be'
+def pluginDescriptionProp = findProperty('pluginDescription') ?: 'Downloads and applies cApStAn OmegaT customizations'
+def pluginCategoryProp = findProperty('pluginCategory') ?: 'miscellaneous'
+def pluginLinkProp = findProperty('pluginLink') ?: 'https://www.capstan.be/'
+
+dependencies {
+    def omegatDirProp = findProperty('omegatDir')
+    if (omegatDirProp && file(omegatDirProp).exists()) {
+        compileOnly fileTree(dir: omegatDirProp, include: ['OmegaT.jar', 'lib/*.jar'])
+    } else {
+        logger.warn("Property 'omegatDir' is not set or does not exist. Pass -PomegatDir=/path/to/OmegaT when building.")
+    }
+}
+
+jar {
+    archiveFileName = 'capstan-customizer-bootstrap.jar'
+    manifest {
+        attributes(
+            'OmegaT-Plugins': 'be.capstan.customizer.bootstrap.CustomizerBootstrap',
+            'Plugin-Name': pluginNameProp,
+            'Plugin-Version': project.version,
+            'Plugin-Author': pluginAuthorProp,
+            'Plugin-Description': pluginDescriptionProp,
+            'Plugin-Category': pluginCategoryProp,
+            'Plugin-Link': pluginLinkProp,
+            'Implementation-Title': pluginNameProp,
+            'Implementation-Version': project.version,
+            'Default-Repo-Url': defaultRepoUrlProp
+        )
+    }
+}

@@ -1,0 +1,13 @@
+Manifest-Version: 1.0
+OmegaT-Plugins: be.capstan.customizer.bootstrap.CustomizerBootstrap
+Plugin-Name: cApStAn Customizer
+Plugin-Version: 0.2.0
+Plugin-Author: cApStAn.be
+Plugin-Description: Downloads and applies cApStAn OmegaT customizations
+Plugin-Category: miscellaneous
+Plugin-Link: https://www.capstan.be/
+Implementation-Title: cApStAn Customizer
+Implementation-Version: 0.2.0
+Default-Repo-Url: https://github.com/capstanlqc/omegat-customization-bun
+ dle-test.git
+
