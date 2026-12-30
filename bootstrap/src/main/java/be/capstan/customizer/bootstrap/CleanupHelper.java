@@ -34,10 +34,15 @@ import java.util.logging.Logger;
 public final class CleanupHelper {
 
     private static final Logger LOG = Logger.getLogger(CleanupHelper.class.getName());
+    private static final String STDOUT_PREFIX = "[cApStAn Customizer Cleanup] ";
     private static final int MAX_ATTEMPTS = 15;
     private static final long RETRY_DELAY_MS = 1000L;
 
     private CleanupHelper() {
+    }
+
+    private static void logOut(String message) {
+        System.out.println(STDOUT_PREFIX + message);
     }
 
     public static void main(String[] args) {
@@ -49,11 +54,14 @@ public final class CleanupHelper {
             targetPid = Long.parseLong(args[0]);
         } catch (NumberFormatException ex) {
             LOG.log(Level.WARNING, "Invalid PID: " + args[0], ex);
+            logOut("ERROR: Invalid PID: " + args[0]);
             return;
         }
         Path opsFile = Paths.get(args[1]);
         boolean headless = GraphicsEnvironment.isHeadless();
         JDialog[] progressDialog = new JDialog[1];
+
+        logOut("Started (waiting for OmegaT PID " + targetPid + " to exit)...");
 
         if (!headless) {
             try {
@@ -65,13 +73,18 @@ public final class CleanupHelper {
         List<Path> failedFiles = new ArrayList<>();
         try {
             waitForProcessExit(targetPid);
+            logOut("OmegaT PID " + targetPid + " exited. Processing " + opsFile.toAbsolutePath());
             if (Files.isRegularFile(opsFile)) {
                 executeOps(opsFile, failedFiles);
                 try {
                     Files.deleteIfExists(opsFile);
+                    logOut("Removed ops file: " + opsFile.toAbsolutePath());
                 } catch (IOException ex) {
                     LOG.log(Level.WARNING, "Failed to delete ops file: " + opsFile, ex);
+                    logOut("WARNING: Failed to delete ops file: " + opsFile.toAbsolutePath() + " (" + ex.getMessage() + ")");
                 }
+            } else {
+                logOut("No pending ops file found at: " + opsFile.toAbsolutePath());
             }
         } finally {
             if (progressDialog[0] != null) {
@@ -79,10 +92,15 @@ public final class CleanupHelper {
             }
         }
 
-        if (!failedFiles.isEmpty() && !headless) {
-            try {
-                SwingUtilities.invokeAndWait(() -> showFailedDialog(failedFiles));
-            } catch (Exception ignored) {
+        if (failedFiles.isEmpty()) {
+            logOut("Cleanup finished successfully.");
+        } else {
+            logOut("Cleanup finished with " + failedFiles.size() + " failed operation(s).");
+            if (!headless) {
+                try {
+                    SwingUtilities.invokeAndWait(() -> showFailedDialog(failedFiles));
+                } catch (Exception ignored) {
+                }
             }
         }
     }
@@ -158,6 +176,7 @@ public final class CleanupHelper {
             lines = Files.readAllLines(opsFile, StandardCharsets.UTF_8);
         } catch (IOException ex) {
             LOG.log(Level.WARNING, "Cannot read ops file: " + opsFile, ex);
+            logOut("ERROR: Cannot read ops file: " + opsFile.toAbsolutePath() + " (" + ex.getMessage() + ")");
             return;
         }
 
@@ -170,13 +189,19 @@ public final class CleanupHelper {
             String op = parts[0];
             if ("DELETE".equals(op) && parts.length >= 2) {
                 Path target = Paths.get(parts[1]);
-                if (!deleteWithRetry(target)) {
+                if (deleteWithRetry(target)) {
+                    logOut("DELETED: " + target.toAbsolutePath());
+                } else {
+                    logOut("FAILED DELETE: " + target.toAbsolutePath());
                     failedFiles.add(target);
                 }
             } else if ("MOVE".equals(op) && parts.length >= 3) {
                 Path src = Paths.get(parts[1]);
                 Path dst = Paths.get(parts[2]);
-                if (!moveWithRetry(src, dst)) {
+                if (moveWithRetry(src, dst)) {
+                    logOut("MOVED: " + src.toAbsolutePath() + " -> " + dst.toAbsolutePath());
+                } else {
+                    logOut("FAILED MOVE: " + src.toAbsolutePath() + " -> " + dst.toAbsolutePath());
                     failedFiles.add(dst);
                 }
             }

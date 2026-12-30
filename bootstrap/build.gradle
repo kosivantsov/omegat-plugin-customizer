@@ -1,4 +1,4 @@
-version = findProperty('bootstrapVersion') ?: '0.2.0'
+version = findProperty('bootstrapVersion') ?: '0.5.0'
 def defaultRepoUrlProp = findProperty('defaultRepoUrl') ?: 'https://cat.capstan.be/OmegaT/v572/'
 def pluginNameProp = findProperty('pluginName') ?: 'cApStAn Customizer'
 def pluginAuthorProp = findProperty('pluginAuthor') ?: 'cApStAn.be'

@@ -1,0 +1,26 @@
+version = findProperty('distVersion') ?: findProperty('cliVersion') ?: '0.5.0'
+def defaultRepoUrlProp = findProperty('defaultRepoUrl') ?: 'https://cat.capstan.be/OmegaT/v572/'
+
+dependencies {
+    implementation project(':bootstrap')
+    implementation project(':core')
+    implementation 'org.eclipse.jgit:org.eclipse.jgit:6.10.0.202406032230-r'
+    implementation 'org.slf4j:slf4j-nop:1.7.36'
+}
+
+jar {
+    archiveFileName = 'customizer-cli.jar'
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+    from {
+        configurations.runtimeClasspath.collect { it.isDirectory() ? it : zipTree(it) }
+    }
+    exclude 'META-INF/*.SF', 'META-INF/*.DSA', 'META-INF/*.RSA'
+    manifest {
+        attributes(
+            'Main-Class': 'be.capstan.customizer.cli.CustomizerCli',
+            'Implementation-Title': 'cApStAn Customizer CLI',
+            'Implementation-Version': project.version,
+            'Default-Repo-Url': defaultRepoUrlProp
+        )
+    }
+}

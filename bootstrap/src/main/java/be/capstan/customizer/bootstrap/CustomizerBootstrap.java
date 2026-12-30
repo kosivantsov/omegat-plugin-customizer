@@ -69,9 +69,10 @@ public final class CustomizerBootstrap {
         CoreEvents.registerApplicationEventListener(new IApplicationEventListener() {
             @Override
             public void onApplicationStartup() {
-                if (!isHeadlessOrConsole()) {
-                    SwingUtilities.invokeLater(CustomizerBootstrap::installMenu);
+                if (isHeadlessOrConsole()) {
+                    return;
                 }
+                SwingUtilities.invokeLater(CustomizerBootstrap::installMenu);
                 CompletableFuture.runAsync(CustomizerBootstrap::startupCheck);
             }
 
@@ -119,7 +120,8 @@ public final class CustomizerBootstrap {
             cmd.add(CleanupHelper.class.getName());
             cmd.add(Long.toString(ProcessHandle.current().pid()));
             cmd.add(opsFile.toAbsolutePath().toString());
-            new ProcessBuilder(cmd).start();
+            System.out.println("[cApStAn Customizer] Spawning CleanupHelper for pending plugin operations: " + opsFile);
+            new ProcessBuilder(cmd).inheritIO().start();
         } catch (Exception ex) {
             LOG.log(Level.WARNING, "Failed to spawn CleanupHelper: " + ex.getMessage(), ex);
         }

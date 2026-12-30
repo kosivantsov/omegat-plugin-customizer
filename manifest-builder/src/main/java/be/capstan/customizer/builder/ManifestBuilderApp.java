@@ -83,6 +83,7 @@ public final class ManifestBuilderApp extends JFrame {
     private static final Color BG_CHILD_LIGHT = new Color(248, 249, 252);
     private static final Color BG_FOLDER_LIGHT = new Color(235, 238, 245);
     private static final Color BG_REMOVAL_LIGHT = new Color(248, 215, 218);
+    private static final Color BG_PINNED_LIGHT = new Color(226, 217, 243);
 
     private static final Color BG_MODIFIED_DARK = new Color(82, 68, 34);
     private static final Color BG_NEW_DARK = new Color(36, 72, 48);
@@ -91,6 +92,7 @@ public final class ManifestBuilderApp extends JFrame {
     private static final Color BG_CHILD_DARK = new Color(50, 54, 62);
     private static final Color BG_FOLDER_DARK = new Color(58, 63, 74);
     private static final Color BG_REMOVAL_DARK = new Color(88, 38, 42);
+    private static final Color BG_PINNED_DARK = new Color(64, 52, 86);
 
     private Path configRoot;
     private Path repoRoot;
@@ -98,6 +100,7 @@ public final class ManifestBuilderApp extends JFrame {
     private ManifestModel loadedBaseline = null;
     private String activeStreamName = "default";
     private final Set<String> collapsedScriptFolders = new LinkedHashSet<>();
+    private final Set<String> pinnedToRepo = new LinkedHashSet<>();
 
     private final Properties appPrefs = new Properties();
     private final List<String> configHistory = new ArrayList<>();
@@ -426,8 +429,23 @@ public final class ManifestBuilderApp extends JFrame {
             @Override public void popupMenuWillBecomeInvisible(PopupMenuEvent e) {}
             @Override public void popupMenuCanceled(PopupMenuEvent e) {}
         });
+        JMenuItem pinItem = new JMenuItem(Messages.get("menu.keepRepoVersion"));
+        pinItem.addActionListener(e -> {
+            for (int r : table.getSelectedRows()) {
+                FileRow fr = tableModel.getRow(r);
+                if (!fr.isChildRow && !fr.isFolderRow) {
+                    if (isPinnedToRepo(activeStreamName, fr.relPath)) {
+                        setPinnedToRepo(activeStreamName, fr.relPath, false);
+                    } else if (canPinToRepo(activeStreamName, fr.relPath)) {
+                        setPinnedToRepo(activeStreamName, fr.relPath, true);
+                    }
+                }
+            }
+            refreshAllTables();
+        });
         popup.add(osItem);
         popup.add(overrideItem);
+        popup.add(pinItem);
         popup.add(removeItem);
         popup.addPopupMenuListener(new PopupMenuListener() {
             @Override
@@ -443,6 +461,10 @@ public final class ManifestBuilderApp extends JFrame {
                 boolean marked = sel >= 0 && !tableModel.getRow(sel).isChildRow && !tableModel.getRow(sel).isFolderRow
                         && currentStream().removals.containsKey(tableModel.getRow(sel).relPath);
                 removeItem.setText(Messages.get(marked ? "menu.unmarkRemoval" : "menu.markRemoval"));
+                boolean validRow = sel >= 0 && !tableModel.getRow(sel).isChildRow && !tableModel.getRow(sel).isFolderRow;
+                boolean pinned = validRow && isPinnedToRepo(activeStreamName, tableModel.getRow(sel).relPath);
+                pinItem.setText(Messages.get(pinned ? "menu.useLocalVersion" : "menu.keepRepoVersion"));
+                pinItem.setEnabled(pinned || (validRow && canPinToRepo(activeStreamName, tableModel.getRow(sel).relPath)));
             }
             @Override public void popupMenuWillBecomeInvisible(PopupMenuEvent e) {}
             @Override public void popupMenuCanceled(PopupMenuEvent e) {}
@@ -520,15 +542,29 @@ public final class ManifestBuilderApp extends JFrame {
         }
 
         JPopupMenu popup = new JPopupMenu();
+        JMenuItem pinDiffItem = new JMenuItem(Messages.get("menu.keepRepoVersion"));
+        pinDiffItem.addActionListener(e -> {
+            for (int r : table.getSelectedRows()) {
+                DiffRow dr = diffModel.getRow(r);
+                if (isPinnedToRepo(activeStreamName, dr.path)) {
+                    setPinnedToRepo(activeStreamName, dr.path, false);
+                } else if (canPinToRepo(activeStreamName, dr.path)) {
+                    setPinnedToRepo(activeStreamName, dr.path, true);
+                }
+            }
+            refreshAllTables();
+        });
         JMenuItem addRemItem = new JMenuItem(Messages.get("menu.addToRemovals"));
         addRemItem.addActionListener(e -> {
             for (int r : table.getSelectedRows()) {
                 DiffRow dr = diffModel.getRow(r);
+                setPinnedToRepo(activeStreamName, dr.path, false);
                 currentStream().installs.remove(dr.path);
                 currentStream().removals.put(dr.path, Messages.get("removals.source.diff"));
             }
             refreshAllTables();
         });
+        popup.add(pinDiffItem);
         popup.add(addRemItem);
         popup.addPopupMenuListener(new PopupMenuListener() {
             @Override
@@ -540,6 +576,10 @@ public final class ManifestBuilderApp extends JFrame {
                         table.setRowSelectionInterval(row, row);
                     }
                 }
+                int sel = table.getSelectedRow();
+                boolean pinned = sel >= 0 && isPinnedToRepo(activeStreamName, diffModel.getRow(sel).path);
+                pinDiffItem.setText(Messages.get(pinned ? "menu.useLocalVersion" : "menu.keepRepoVersion"));
+                pinDiffItem.setEnabled(pinned || (sel >= 0 && canPinToRepo(activeStreamName, diffModel.getRow(sel).path)));
             }
             @Override public void popupMenuWillBecomeInvisible(PopupMenuEvent e) {}
             @Override public void popupMenuCanceled(PopupMenuEvent e) {}
@@ -548,9 +588,13 @@ public final class ManifestBuilderApp extends JFrame {
 
         JPanel filterBar = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 4));
         JTextField diffFilterField = new JTextField(20);
-        diffFilterField.getDocument().addDocumentListener(simpleDocListener(() -> diffModel.applyFilter(diffFilterField.getText())));
+        JCheckBox diffShowPinnedBox = new JCheckBox(Messages.get("diff.showPinned"));
+        Runnable applyDiffFilter = () -> diffModel.applyFilter(diffFilterField.getText(), diffShowPinnedBox.isSelected());
+        diffFilterField.getDocument().addDocumentListener(simpleDocListener(applyDiffFilter));
+        diffShowPinnedBox.addActionListener(e -> applyDiffFilter.run());
         filterBar.add(new JLabel(Messages.get("prefs.filter")));
         filterBar.add(diffFilterField);
+        filterBar.add(diffShowPinnedBox);
 
         JPanel panel = new JPanel(new BorderLayout(4, 4));
         panel.add(filterBar, BorderLayout.NORTH);
@@ -771,6 +815,7 @@ public final class ManifestBuilderApp extends JFrame {
         try {
             model = ManifestModel.parse(mf);
             loadedBaseline = ManifestModel.parse(mf);
+            pinnedToRepo.clear();
             activeStreamName = model.streams.keySet().iterator().next();
             if (configRoot != null) onConfigScanned();
             else loadPrefsFromConfig();
@@ -978,6 +1023,9 @@ public final class ManifestBuilderApp extends JFrame {
         if (currentStream().removals.containsKey(rel)) {
             row.included = false;
             row.status = RowStatus.REMOVAL;
+        } else if (isPinnedToRepo(activeStreamName, rel)) {
+            row.included = true;
+            row.status = RowStatus.PINNED;
         } else if (own != null) {
             if (local == null && !own.osSpecific) row.status = RowStatus.MISSING;
             else if (!localHash.isEmpty() && !own.sha256.isEmpty() && !localHash.equalsIgnoreCase(own.sha256)) row.status = RowStatus.MODIFIED;
@@ -1036,6 +1084,10 @@ public final class ManifestBuilderApp extends JFrame {
             String path = baseEd.targetPath;
             if (!curResolved.containsKey(path)) {
                 diffs.add(new DiffRow(path, RowStatus.MISSING, Messages.get("diff.removed")));
+                continue;
+            }
+            if (isPinnedToRepo(activeStreamName, path)) {
+                diffs.add(new DiffRow(path, RowStatus.PINNED, Messages.get("diff.pinned")));
                 continue;
             }
             Path local = localFiles.get(path);
@@ -1160,6 +1212,14 @@ public final class ManifestBuilderApp extends JFrame {
                             v.sha256 = ManifestModel.sha256(data);
                             files.put(v.repoPath, data);
                         }
+                    }
+                } else if (isPinnedToRepo(s.name, ed.targetPath) && repoRoot != null) {
+                    Path repoFile = repoRoot.resolve(ed.targetPath);
+                    if (Files.isRegularFile(repoFile)) {
+                        byte[] data = Files.readAllBytes(repoFile);
+                        EntryData baseEd = findBaselineEntry(s.name, ed.targetPath);
+                        ed.sha256 = (baseEd != null && !baseEd.sha256.isEmpty()) ? baseEd.sha256 : ManifestModel.sha256(data);
+                        files.put(ed.targetPath, data);
                     }
                 } else if ("omegat.prefs".equals(ed.targetPath) && !prefsTableModel.getSelectedPrefs().isEmpty()) {
                     byte[] data = PrefsXmlHelper.buildPrefsXml(prefsTableModel.getSelectedPrefs());
@@ -1473,6 +1533,47 @@ public final class ManifestBuilderApp extends JFrame {
         return item == null ? "" : item.toString().trim();
     }
 
+    private String pinKey(String streamName, String relPath) {
+        return streamName + "\0" + relPath;
+    }
+
+    private boolean isPinnedToRepo(String streamName, String relPath) {
+        return pinnedToRepo.contains(pinKey(streamName, relPath));
+    }
+
+    private void setPinnedToRepo(String streamName, String relPath, boolean pinned) {
+        if (pinned) {
+            pinnedToRepo.add(pinKey(streamName, relPath));
+            EntryData baseEd = findBaselineEntry(streamName, relPath);
+            if (baseEd != null) {
+                StreamData s = model.streams.computeIfAbsent(streamName, StreamData::new);
+                s.removals.remove(relPath);
+                s.installs.computeIfAbsent(relPath, k -> {
+                    EntryData copy = new EntryData(baseEd.targetPath);
+                    copy.mode = baseEd.mode;
+                    copy.sha256 = baseEd.sha256;
+                    return copy;
+                });
+            }
+        } else {
+            pinnedToRepo.remove(pinKey(streamName, relPath));
+        }
+    }
+
+    private EntryData findBaselineEntry(String streamName, String relPath) {
+        if (loadedBaseline == null || !loadedBaseline.streams.containsKey(streamName)) return null;
+        Map<String, EntryData> resolved = new LinkedHashMap<>(loadedBaseline.resolveInheritedInstalls(streamName));
+        resolved.putAll(loadedBaseline.streams.get(streamName).installs);
+        return resolved.get(relPath);
+    }
+
+    private boolean canPinToRepo(String streamName, String relPath) {
+        if (repoRoot == null) return false;
+        EntryData baseEd = findBaselineEntry(streamName, relPath);
+        if (baseEd == null || baseEd.osSpecific) return false;
+        return Files.isRegularFile(repoRoot.resolve(relPath));
+    }
+
     private void updatePreview() {
         previewArea.setText(model.serialize());
         previewArea.setCaretPosition(0);
@@ -1516,6 +1617,7 @@ public final class ManifestBuilderApp extends JFrame {
             case MISSING: return dark ? BG_MISSING_DARK : BG_MISSING_LIGHT;
             case INHERITED: return dark ? BG_INHERITED_DARK : BG_INHERITED_LIGHT;
             case REMOVAL: return dark ? BG_REMOVAL_DARK : BG_REMOVAL_LIGHT;
+            case PINNED: return dark ? BG_PINNED_DARK : BG_PINNED_LIGHT;
             default:
                 Color tableBg = UIManager.getColor("Table.background");
                 return tableBg != null ? tableBg : BG_UNCHANGED_LIGHT;
@@ -1530,6 +1632,7 @@ public final class ManifestBuilderApp extends JFrame {
             case MISSING: return Messages.get("status.missing");
             case INHERITED: return Messages.get("status.inherited");
             case REMOVAL: return Messages.get("status.removal");
+            case PINNED: return Messages.get("status.pinned");
             default: return status.name();
         }
     }
@@ -1542,7 +1645,7 @@ public final class ManifestBuilderApp extends JFrame {
         };
     }
 
-    private enum RowStatus { UNCHANGED, MODIFIED, NEW, MISSING, INHERITED, REMOVAL }
+    private enum RowStatus { UNCHANGED, MODIFIED, NEW, MISSING, INHERITED, REMOVAL, PINNED }
 
     private static final class FileRow {
         boolean included;
@@ -1701,14 +1804,17 @@ public final class ManifestBuilderApp extends JFrame {
         private List<DiffRow> allRows = new ArrayList<>();
         private List<DiffRow> rows = new ArrayList<>();
         private String filterText = "";
+        private boolean showPinned = false;
         void setRows(List<DiffRow> rows) { this.allRows = rows; rebuildFiltered(); }
-        void applyFilter(String text) {
+        void applyFilter(String text, boolean showPinned) {
             this.filterText = text == null ? "" : text.trim().toLowerCase(Locale.ROOT);
+            this.showPinned = showPinned;
             rebuildFiltered();
         }
         private void rebuildFiltered() {
             rows = new ArrayList<>();
             for (DiffRow r : allRows) {
+                if (r.status == RowStatus.PINNED && !showPinned) continue;
                 if (!filterText.isEmpty()) {
                     String hay = ((r.path == null ? "" : r.path) + " " + (r.details == null ? "" : r.details)).toLowerCase(Locale.ROOT);
                     if (!hay.contains(filterText)) continue;

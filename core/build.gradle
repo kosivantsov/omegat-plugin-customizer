@@ -1,5 +1,6 @@
-version = findProperty('coreVersion') ?: '0.2.0'
+version = findProperty('coreVersion') ?: '0.5.0'
 def coreTitleProp = findProperty('coreTitle') ?: 'cApStAn Customizer Core'
+def coreAuthorProp = findProperty('coreAuthor') ?: 'cApStAn.be'
 
 dependencies {
     compileOnly project(':bootstrap')
@@ -14,7 +15,8 @@ jar {
     manifest {
         attributes(
             'Implementation-Title': coreTitleProp,
-            'Implementation-Version': project.version
+            'Implementation-Version': project.version,
+            'Plugin-Author': coreAuthorProp
         )
     }
 }

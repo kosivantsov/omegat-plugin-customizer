@@ -13,6 +13,9 @@ import java.util.jar.Manifest;
 
 public final class PluginConflictScanner {
 
+    private static final String BOOTSTRAP_PLUGIN_CLASS =
+            "be.capstan.customizer.bootstrap.CustomizerBootstrap";
+
     public static final class PluginInfo {
         public final Path jarPath;
         public final String pluginClass;
@@ -77,10 +80,14 @@ public final class PluginConflictScanner {
         scanDir(configPluginsDir, false, existing);
         scanDir(installPluginsDir, !Files.isWritable(installPluginsDir), existing);
 
+        Path normInstallDir = installPluginsDir.toAbsolutePath().normalize();
         List<PluginInfo> conflicts = new ArrayList<>();
         for (PluginInfo local : existing) {
             Path norm = local.jarPath.toAbsolutePath().normalize();
             if (explicitRemovals.contains(norm) || exactTargets.contains(norm)) {
+                continue;
+            }
+            if (norm.startsWith(normInstallDir) && isBootstrapJar(local)) {
                 continue;
             }
             for (PluginInfo inc : incomingInfos) {
@@ -91,6 +98,14 @@ public final class PluginConflictScanner {
             }
         }
         return conflicts;
+    }
+
+    private static boolean isBootstrapJar(PluginInfo info) {
+        if (BOOTSTRAP_PLUGIN_CLASS.equals(info.pluginClass)) {
+            return true;
+        }
+        String fileName = info.jarPath.getFileName().toString();
+        return "customizer-bootstrap.jar".equalsIgnoreCase(fileName);
     }
 
     private static void scanDir(Path dir, boolean readOnly, List<PluginInfo> out) {
